@@ -10,6 +10,22 @@ As bases com malignidade (ThyroidXL e TN5000) não trazem as características AC
 | `docs/dicionario_base_final.md` | cada coluna da base final e quanto confiar nela |
 | `docs/log_experimento.md` | o que foi feito e medido, dia a dia, inclusive o que foi descartado |
 
+## O que é previsto: as características ACR TI-RADS e o nível TR
+
+O ACR TI-RADS é o sistema do American College of Radiology para classificar o risco de um nódulo de tireoide no ultrassom. O radiologista descreve o nódulo em cinco categorias, e cada descrição vale pontos:
+
+| Característica | Opções (pontos) | Coluna na base |
+|---|---|---|
+| Composição | cístico ou espongiforme (0); misto, cístico e sólido (1); sólido (2) | `composition` |
+| Ecogenicidade (brilho em relação à tireoide) | anecoico (0); hiper ou isoecoico (1); hipoecoico (2); muito hipoecoico (3) | `echogenicity` |
+| Forma (no corte transversal) | mais largo que alto (0); mais alto que largo (3) | `shape` |
+| Margem (contorno) | lisa ou mal definida (0); lobulada ou irregular (2); extensão para fora da tireoide (3) | `margin` |
+| Focos ecogênicos (pontos brilhantes) | nenhum (0); macrocalcificação (1); calcificação periférica, em anel (2); foco puntiforme (3) | `foci_macro`, `foci_rim`, `foci_punctate` |
+
+Os focos podem coexistir, e os pontos deles se somam; por isso cada tipo é uma saída sim/não do extrator. A base guarda cada característica já em pontos ACR.
+
+A **soma dos pontos** dá o **nível TR**, de TR1 (benigno) a TR5 (altamente suspeito): 0 ou 1 ponto é TR1, 2 é TR2, 3 é TR3, de 4 a 6 é TR4 e 7 ou mais é TR5. O nível TR não é uma coluna da base, que guarda as características separadas, porque o ∂ILP vai raciocinar sobre elas. Ele é usado aqui só como **checagem**: o ThyroidXL informa o nível TR que os radiologistas deram a cada nódulo, então dá para somar os pontos previstos pelo extrator e comparar com o nível informado. Como o ThyroidXL não tem as características anotadas, essa é a única referência de acerto dentro da base final.
+
 ## Montagem da base
 
 ```mermaid
@@ -42,7 +58,7 @@ flowchart TD
 
 **Ajustes testados no MobileNetV2.** Como a base final está toda fora da STN, a escolha final priorizou as medidas fora dela (protocolo, adendo da 9.5).
 
-| Configuração | cv (STN) | Stanford | TR do ThyroidXL igual ao informado | TR calculado − informado |
+| Configuração | cv (STN) | Stanford | TR calculado igual ao informado (ThyroidXL) | diferença média de nível, calculado − informado |
 |---|---|---|---|---|
 | referência | 0,711 | 0,449 | 43,8% | +0,55 |
 | LP-FT | 0,674 | 0,427 | 39,3% | +0,68 |
