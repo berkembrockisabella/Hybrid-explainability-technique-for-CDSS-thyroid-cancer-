@@ -1,0 +1,20 @@
+# dados sao grandes e tem licencas proprias -- versionar so scripts e docs
+data/raw/
+data/interim/
+data/processed/
+models/
+# versao anterior do experimento (v4): saidas derivadas das imagens, so local
+legado/
+# codigo do USFM: repositorio proprio (git clone, ver README), nao vai como subpasta
+third_party/
+# PDFs de artigos e do ACR: direitos dos editores, ficam so na copia local
+docs/artigos/
+docs/referencias/**/*.pdf
+__pycache__/
+*.pyc
+.cache/
+*.crdownload
+.ipynb_checkpoints/
+Thumbs.db
+desktop.ini
+.DS_Store
