@@ -5,6 +5,8 @@ pillow>=10.0
 h5py>=3.8
 scipy>=1.10
 scikit-learn>=1.3
+wittgenstein>=0.3     # RIPPER, classificador por regras do experimento (src/experimento/1_classificadores)
+shap>=0.45            # KernelSHAP do piloto do dILP (src/exploratorio/dilp/p1_mlp_shap_mundo.py)
 # download (src/0_download): ThyroidXL pelo HuggingFace, Stanford pelo Redivis
 huggingface_hub>=0.23
 redivis
@@ -20,5 +22,7 @@ monai>=1.3            # percentis de intensidade (etapa 6) e FocalLoss (etapa 8)
 grad-cam>=1.5         # Grad-CAM (etapa 10.1, v4_gradcam.py)
 # MedSAM (m1_mascaras_medsam.py): pacote do SAM original + checkpoint medsam_vit_b.pth em models/medsam/
 segment-anything
+# dILP (src/dilp_teste): ambiente separado com Python 3.10, tensorflow-cpu==2.15.* e pyparsing==2.4.7;
+# codigo do DILP-Core copiado em third_party/DILP-Core (github.com/ai-systems/DILP-Core, commit b316e75)
 # USFM: git clone https://github.com/openmedlab/USFM third_party/USFM e USFM_latest.pth em
 # models/usfm/ -- so a arquitetura e usada, sem as dependencias do repositorio

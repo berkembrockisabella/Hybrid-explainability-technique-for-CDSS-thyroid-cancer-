@@ -3,8 +3,6 @@ data/raw/
 data/interim/
 data/processed/
 models/
-# versao anterior do experimento (v4): saidas derivadas das imagens, so local
-legado/
 # codigo do USFM: repositorio proprio (git clone, ver README), nao vai como subpasta
 third_party/
 # PDFs de artigos e do ACR: direitos dos editores, ficam so na copia local

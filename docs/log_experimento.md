@@ -1,7 +1,21 @@
 # Log do experimento
 
-Registro do que foi feito e encontrado na construção da base, em ordem. Cada entrada traz a data, o que mudou e o resultado que interessa. Entradas novas vão no fim. O protocolo vigente está em `docs/protocolo_base.md`.
+Registro do que foi feito e medido, em ordem, inclusive o que foi descartado. Cada entrada traz a data, o que mudou e o resultado que interessa. Entradas novas vão no fim da parte correspondente. Os caminhos de arquivo citados são os da época de cada entrada (a organização atual das pastas está no README). Versão anterior deste log, antes da limpeza de 14/10/2026: `Mestrado/Ajustes/_backup_log_2026-10-14/log_experimento.md`.
 
+## Estado atual (10/11/2026)
+
+| Etapa | Situação | Onde |
+|---|---|---|
+| 1. Pré-processamento | concluída: ThyroidXL 4.093 nódulos (11.600 imagens), TN5000 4.986 imagens; 10 divisões 60/20/20 | `src/1_preprocessamento/`, `data/processed/1_preprocessamento/divisoes.csv` |
+| 2. Modelo de deep learning | concluída: USFM com ajuste fino parcial + MLP, 0,870 ± 0,014 de acurácia balanceada (AUC 0,947) | `src/2_modelo/s3_ajuste_fino.py`, `data/processed/2_modelo/ajuste_fino/` |
+| 2. Comparação justa com radiômica | scripts prontos e testados; falta rodar | `src/2_modelo/s5_radiomica.py`, `src/2_modelo/s6_comparacao_radiomica.py` |
+| 3. SHAP por região | concluída nas 10 divisões | `src/3_shap/`, `data/processed/3_shap/shap_regioes.csv` |
+| 4. Conhecimento de fundo | concluída (03/11): mundos das três condições e diagnóstico sem ∂ILP | `src/4_conhecimento/`, `data/processed/4_conhecimento/` |
+| 5. Indução | a fazer: piloto na divisão 0, depois da comparação justa | `src/5_inducao/` (vazia) |
+| 6. Avaliação | planejada | `src/6_avaliacao/` (vazia) |
+| Capítulo 4 | desatualizado; atualizar depois de rodar os experimentos | `Dissertação_do_MsC/capitulos/cap4.tex` |
+
+# Parte 1: construção da base
 
 ### 28/09/2026
 - Download do Stanford Cine-clip pelo Redivis (`dataset.hdf5`, cerca de 36 GB, e `metadata.csv`).
@@ -162,3 +176,165 @@ Registro do que foi feito e encontrado na construção da base, em ordem. Cada e
 - Etapa 9.6 revisada de novo (decisao da Isabella, pela navalha de Occam): um unico extrator para todas as caracteristicas (`bnfixa`), sem escolha de fonte por caracteristica; a superestimacao do macro fica registrada como limitacao. Excecoes declaradas: forma pela regra geometrica (mais simples e mais precisa) e periferico pela InceptionV3 congelada -- testado o periferico pelo extrator: 28% no TN5000 contra 2% no ThyroidXL, o que fazia o periferico identificar a fonte (10.4 subiu de 0,64 para 0,71). `v2_base_final.py` e `docs/dicionario_base_final.md` atualizados.
 - Base final final (11/10, apos a revisao da 9.6): 9.079 nodulos; periferico pela InceptionV3 (0,2% ThyroidXL, 1,3% TN5000). 10.3 TR do ThyroidXL igual 50,7%, ate 1 nivel 89,7%, diferenca media +0,12; 10.4 fonte 0,64; 10.5 caliper 0,56. Protocolo (9.5 adendo, 9.6, 11.1), dicionario e README atualizados.
 - Limpeza para o GitHub (11/10): `.gitignore` passa a excluir `legado/`, `third_party/` (clonar o USFM, ver README) e os PDFs de `docs/artigos/` e `docs/referencias/`; `requirements.txt` revisado (entram monai e grad-cam, sai scikit-image, que nao e usado); `v1_avaliar.py` ignora as rodadas com `COM_STANFORD` (as saidas dele em `6_avaliacao/` ainda sao de 05/10; rodar de novo para incluir as rodadas novas); README e protocolo (10.1, limitacoes da etapa 12, referencias) atualizados.
+
+### 14/10/2026
+
+- **Desempenho completo das 7 características.** Faltava o F1 no Stanford das duas que não vêm do extrator: forma pela regra geométrica 0,61 (33 previstas "mais alta" contra 21 reais) e foco periférico pela InceptionV3 congelada 0,49, igual ao piso (0 de 7 previstos). O extrator daria 0,54 e 0,63; a forma pela regra continua melhor, e o periférico pelo extrator segue recusado porque identifica a base de origem (9.6). Novo `v7_desempenho_caracteristicas.py` gera a tabela única (F1 na STN e no Stanford, piso, previstos contra reais); `v2_base_final.py` passa a imprimir o F1 da forma nos testes. README e dicionário atualizados.
+- **Reorganização do repositório** (decisão da Isabella): `src/base_final/` só com o caminho que gera a base na configuração escolhida; `src/exploratorio/` com os experimentos exploratórios (README próprio); `src/experimento/` com o experimento da dissertação. Rodadas e avaliações descartadas em `data/processed/exploratorio/` e `models/exploratorio/`. O `t1_treinar.py` tem a BatchNorm fixa como padrão e grava qualquer outra combinação nas pastas exploratórias.
+- **Testes diagnósticos da queda fora da STN** (exploratórios, `e1_congeladas_stanford.py` e `e2_bn_recalculada.py`):
+  - Redes congeladas contra ajustadas, F1 médio das 7 saídas no Stanford: a ajustada nunca perde na média (diferença de 0,01 a 0,09). A distorção do pré-treino pelo ajuste fino (Kumar et al., 2022) não se confirma; o ganho do ajuste fino na STN (cerca de 0,07) quase some no Stanford.
+  - BatchNorm recalculada nas imagens do Stanford: referência 0,454 para 0,453; BatchNorm fixa 0,487 para 0,394. A diferença de aparência captada pela BatchNorm não explica a queda.
+  - Conclusão: fica a explicação de 05/10 (rótulos do Stanford ligados pouco à imagem). Nenhum retreino indicado; base mantida.
+  - Registrado que a escolha da BatchNorm fixa usou o Stanford (seleção "oráculo", Gulrajani e Lopez-Paz, 2021): o F1 de 0,49 no Stanford fica um pouco otimista.
+
+- **Extrator único: USFM** (decisão da Isabella, 14/10, à noite). Motivo: simplificar para um só modelo nas 7 saídas. Testado antes o MobileNetV2 para tudo: a forma dele fora da STN não mede a geometria (chama de "mais alta que larga" 33% do Stanford contra 11% reais, 51% do ThyroidXL e 63% do TN5000; AUC da forma para malignidade 0,80 e 0,82, contra 0,66 e 0,60 da regra), sinal de que a cabeça aprendeu "nódulo suspeito". O USFM, rodada de 05/10, fica perto do real no Stanford (16% "mais alta"; macro 34 previstos contra 24 reais; periférico 8 contra 7) e empata na média do Stanford (0,494 contra 0,487), com a média da STN maior (0,723 contra 0,679). Justificativa da escolha: um único modelo, de fundação de ultrassom, sem exceções; não o desempenho no Stanford, que é empate.
+- Mudanças: `t1_treinar.py` com o USFM como padrão (`RODADA_ESCOLHIDA = usfm_peso_lr5e-05`, previsão nas bases finais; `BN_FIXA = False`, sem efeito no USFM); `v2_base_final.py` e `v7_desempenho_caracteristicas.py` reescritos para o extrator único (sem regra geométrica nem InceptionV3; versões anteriores e a base de três fontes em `src/exploratorio/base_tres_fontes/` e `data/processed/exploratorio/base_tres_fontes/`); entradas contínuas da MLP passam a 15, todas do USFM. A rodada MobileNetV2 BN fixa foi para as pastas exploratórias; a rodada USFM de 05/10, sem previsão nas bases finais, ficou em `data/processed/exploratorio/5_extratores/usfm_peso_lr5e-05_sem_base_final/`. O `v7` novo reproduz nela os números de 05/10. Pendente: adaptar o Grad-CAM (`v4`) ao USFM, que é um transformer.
+- Conferir depois do retreino: fração de "mais alta que larga" e de periférico no ThyroidXL e no TN5000.
+
+# Parte 2: experimento da dissertação
+
+### 12/10/2026: viabilidade do DILP-Core
+
+- Implementação: DILP-Core (`third_party/DILP-Core`, ai-systems, commit b316e75, reimplementação em TensorFlow do ∂ILP de Evans e Grefenstette, 2018); não há biblioteca de ∂ILP mantida e instalável por pip. Ambiente próprio: Python 3.10, `tensorflow-cpu` 2.15.1, `pyparsing` 2.4.7. Código original não alterado.
+- Teste sintético no formato da pesquisa (nódulos como constantes, predicados unários, regra escondida `malignant(X) <- margin_irregular(X), relevant_margin(X)`, uma cláusula de dois átomos): com 4 predicados e 40 nódulos recupera a regra, inclusive com 10% e 20% de rótulos trocados; com 27 predicados e 200 nódulos precisa de 1.000 passos (834 s); com 1.000 nódulos o custo fica alto (preparo de 190 s, cerca de 3,7 s por passo). O exemplo recursivo do próprio repositório não convergiu numa execução.
+- Decisão: a indução usa o DILP-Core. Cap. 4, `references.bib` e proposta de Kent atualizados. Script e resumo em `src/exploratorio/dilp/`.
+
+### 14/10/2026: estudo piloto (exploratório, substituído pelo recomeço)
+
+- Piloto montado sobre a MLP com os 7 achados em categoria (`src/exploratorio/dilp/p1_mlp_shap_mundo.py`). Foi abandonado no mesmo dia, quando a Isabella decidiu recomeçar o experimento do zero (abaixo). O que continua valendo:
+  - **Agrupamento**: o ∂ILP recebe uma constante por conjunto distinto de fatos, com peso igual ao número de nódulos de treino; dá a mesma perda de entregar nódulo por nódulo e resolve o custo. Com a MLP sobre entradas contínuas, o alvo de cada grupo passa a ser a fração de nódulos que a MLP chama de maligno (a perda continua exata).
+  - **Expressividade das regras**: medir três degraus (uma cláusula de dois átomos; duas cláusulas; mais um predicado auxiliar) e escolher, entre os que cabem na máquina e deixam C00 abaixo do teto, o mais completo e aderente ao diagnóstico.
+  - **Teto de fidelidade em C00**: 0,95, fixado antes do piloto.
+  - **SHAP**: referência de 100 nódulos basta (concordância dos predicados de relevância com a de 200: 0,99 e 0,97).
+- O que foi descartado: comparação com random forest e gradient boosting (a pesquisa compara a MLP com modelos caixa-branca, não com outras caixas-pretas) e o corte fixo de 0,5 ou por proporção de malignos (substituídos pelo ajuste do corte do passo 1).
+- Cap. 4 alterado nesse dia (domínio do ∂ILP como combinações com peso, teto de 0,95, contagem de combinações corrigida para 39 na ThyroidXL e 66 na TN5000); versão anterior em `Mestrado/Ajustes/_backup_tex_2026-10-14/cap4.tex`.
+
+### 14/10/2026: passo 1, MLP contra caixas-brancas com os achados em categoria
+
+- **Desenho** (aprovado, navalha de Occam): MLP, regressão logística, árvore de decisão e RIPPER (`wittgenstein`); soma dos pontos ACR como referência descritiva. Entradas: os 7 achados. Bases analisadas separadamente. 10 divisões 80/20 por paciente e estratificadas pelo rótulo, salvas em `data/processed/experimento/divisoes.csv` e reaproveitadas em todos os passos. Desbalanceamento por ajuste do corte (maximiza a acurácia balanceada nas previsões fora da dobra do treino, 5 dobras internas iguais para todos; pesos de classe descartados porque o RIPPER não os aceita). Um hiperparâmetro por modelo, o de complexidade. Medida principal: acurácia balanceada; secundária: AUC; transparência pelo tamanho do modelo, descritiva. Teste: MLP contra cada caixa-branca, teste t corrigido para reamostragem (Nadeau e Bengio, 2003) com Holm (Friedman e Wilcoxon descartados: servem para várias bases, e as divisões se sobrepõem).
+- **Scripts**: `src/experimento/1_classificadores/s1_divisoes.py` e `s2_comparacao.py`.
+- **Resultado**: todos empatados. Acurácia balanceada, ThyroidXL / TN5000: MLP 0,796 / 0,801; regressão 0,805 / 0,802; árvore 0,806 / 0,801; RIPPER 0,800 / 0,790; soma ACR 0,801 / 0,793. Nenhuma diferença significativa (p de Holm de 0,19 a 1,0). Tamanho: MLP 2.753 / 1.883 parâmetros; regressão 17 / 18 coeficientes; árvore 8 / 23 folhas; RIPPER 7,6 / 9,9 regras (parte redundante).
+- **Leitura**: com 7 achados em categoria (68 combinações) e um sistema de pontos aditivo, o problema é quase linear, e a MLP não tem o que acrescentar. A Isabella considerou que essa representação não reproduz o contexto clínico em que se escolheria uma MLP.
+
+### 14/10/2026: passo 2, MLP contra caixas-brancas com entradas contínuas
+
+- **Desenho** (aprovado; revisão declarada, motivada pelo passo 1): a MLP recebe as 14 saídas contínuas do extrator em vez das categorias (probabilidade de cada classe de composição, ecogenicidade e margem; probabilidade de macro, puntiforme e periférico; razão altura/largura), sem contexto clínico (só o ThyroidXL tem). Resto igual ao passo 1, com `StandardScaler` na MLP e na regressão. Quatro comparações por base, com Holm: MLP contra as três caixas-brancas e MLP contínua contra MLP categórica do passo 1.
+- **Scripts**: `src/experimento/2_entradas_continuas/s1_entradas.py` (as 14 entradas reproduzem 100% das categorias da base final) e `s2_comparacao.py`.
+- **Resultado**, acurácia balanceada (ThyroidXL / TN5000): MLP 0,810 / 0,820; regressão 0,805 / 0,813; árvore 0,791 / 0,802; RIPPER 0,731 / 0,791; soma ACR 0,801 / 0,793. AUC da MLP 0,883 / 0,892 (passo 1: 0,866 / 0,861).
+  - MLP contínua melhor que a categórica nas duas bases (+0,015 e +0,019, significativo).
+  - MLP melhor que o RIPPER nas duas (+0,080 e +0,029) e que a árvore no ThyroidXL (+0,019); no TN5000, +0,018 no limite (p de Holm 0,064).
+  - MLP empatada com a regressão logística nas duas (+0,006 e +0,007, não significativo).
+  - Tamanho: MLP 1.383 / 2.049 parâmetros; regressão 14 coeficientes; árvore 12 / 17 folhas; RIPPER 26 / 23 regras, com faixas de probabilidade.
+- **Leitura**: a informação contínua tem sinal que as categorias perdiam, e a MLP supera os modelos em formato de regras. A regressão logística capta o mesmo ganho, mas sua transparência é de coeficientes sobre probabilidades, não no vocabulário do ACR TI-RADS. Decisão da Isabella: seguir com esta representação; a MLP do passo 2 é o modelo do sistema a ser explicado.
+
+### 15/10/2026: novo desenho, rede sobre a imagem e ACR só no background knowledge
+
+- **Diagnóstico que motivou a mudança**: com as 15 probabilidades do USFM como entrada, o logito da MLP é explicado em 97% (ThyroidXL) e 99% (TN5000) por uma combinação linear das entradas, e modelos não lineares (interações, splines, gradient boosting, só como diagnóstico) não ganham mais que 0,008 de AUC sobre a regressão logística. A média de imagens e sementes e a saturação das probabilidades não explicam a linearidade; a origem é o gargalo de conceitos ACR, um vocabulário desenhado para um sistema de pontos aditivo. Com o USFM como extrator único, o passo 2 também mudou: MLP empatada com regressão e árvore, acima só do RIPPER, e sem ganho significativo sobre a MLP categórica.
+- **Decisão da Isabella**: o ACR TI-RADS fica só no background knowledge do ∂ILP; a rede profunda classifica pela imagem. Desenho completo aprovado em `docs/desenho_experimental.md`.
+- **Domínio**: um experimento por base. Pelo vetor do USFM congelado, a base é reconhecida com AUC 0,9995 e, sozinha, prevê malignidade com AUC 0,705; com as bases misturadas, a AUC global (0,897) fica acima da AUC dentro de cada base (0,850 e 0,878).
+- **TNUS**: descartada, sem rótulo de malignidade (rótulos de antes e durante a punção).
+- **Backup**: passo 2 (scripts e saídas), `data/interim/4_mascaras/` e `legado/v4/` movidos para `backup/` (nada apagado; ver `backup/README.md`).
+- **Etapa 1**: `src/experimento/3_rede_imagem/s1_validacao.py` separa 25% do treino de cada divisão como validação e indução (por paciente, estratificado); o teste é o mesmo do passo 1.
+
+### Pendências
+
+- Cap. 4: reescrever o modelo explicado (MLP sobre as 14 entradas contínuas), a comparação com as caixas-brancas (passos 1 e 2, no lugar de random forest e gradient boosting), o ajuste do corte, o agrupamento do ∂ILP (conjuntos distintos de fatos, com alvo fracionário) e o SHAP (atribuições das 14 entradas somadas por achado para o bloco de relevância).
+- Desenhar os próximos passos: SHAP, montagem do mundo e indução nas quatro condições.
+
+### 27/10/2026: pipeline simplificado, experimentos anteriores no backup
+
+- **Decisão da Isabella**: o pipeline principal passa a ser o do log do projeto (Parte I, 26 e 27/10/2026), em 6 etapas: pré-processamento, USFM congelado + MLP, SHAP por região, conhecimento de fundo, indução e avaliação. Sem extrator de características ACR; bases do modelo: ThyroidXL e TN5000.
+- **Repositório reorganizado**: uma pasta por etapa em `src/` (`1_preprocessamento` a `6_avaliacao`). Todos os experimentos anteriores (extrator, passos 1 e 3, exploratórios, modelos treinados, bases STN, Stanford, DDTI e outras) foram para `backup/`, com o caminho original (ver `backup/README.md`).
+- **Ajustes mínimos nos reaproveitados**: `p6_juntar.py` junta só ThyroidXL e TN5000; `m1_mascaras_medsam.py` lê direto a saída do `p6` (o `d1_dividir.py` era só da divisão do extrator); `s4_regioes.py` grava em `data/interim/regioes/` e `data/processed/3_shap/regioes.csv`.
+- As pendências de 15/10 acima ficam substituídas pelas do log do projeto (Parte I, seção 6).
+
+### 28 a 30/10/2026: etapa 2 (modelo de deep learning) e foco na linha principal
+
+- **USFM congelado + MLP** (`src/2_modelo/s1_vetores.py`, `s2_comparacao.py`), teste do ThyroidXL, 10 divisões: MLP 0,839 ± 0,007 de acurácia balanceada (AUC 0,916), empatada com a regressão logística (0,840; p de Holm 0,79); árvore 0,670 e RIPPER 0,574 (p < 0,001). Leitura: sobre o vetor congelado a decisão é quase linear.
+- **Ajuste fino parcial** (`s3_ajuste_fino.py`, decisão de 28/10/2026): últimos 4 dos 12 blocos do USFM + MLP de 128 neurônios, receita do `s2_rede.py` antigo. Piloto na divisão 0: 0,851 → 0,883. Nas 10 divisões: 0,870 ± 0,014 (AUC 0,947), melhor que a MLP congelada nas 10 (+0,032, IC 95% [0,018; 0,045]); melhor época entre 2 e 5; cerca de 30 min por divisão. **É o modelo explicado.**
+- **Caixas-brancas sobre o vetor ajustado** (`s4_comparacao_ajustada.py`): regressão 0,878, árvore 0,870, RIPPER 0,856, sem diferença significativa com a MLP ajustada. Leitura: o ganho vem do ajuste da representação, não da camada oculta.
+- **Referência clínica (cálculo exploratório, sem script):** a regra "TR ≥ 5 → maligno" dos especialistas do ThyroidXL, com o corte escolhido na validação, dá 0,876 ± 0,012 (AUC 0,925) nas mesmas 10 divisões.
+- **Decisão da Isabella (30/10/2026)**: focar primeiro na linha principal (modelo de deep learning → SHAP por região → indução das regras lógicas → avaliação). As comparações adicionais (caixas-brancas sobre características radiômicas, regra TR ≥ 5 como referência clínica, cabeças sobre o vetor do USFM como resultado descritivo) ficam para depois que essa linha estiver concluída.
+- **Etapa 3**: `src/3_shap/s5_shap_regioes.py` escrito para o modelo ajustado (testado com dados sintéticos).
+
+### 30/10/2026: limpeza do repositório
+
+- **Decisão da Isabella**: apagar o que saiu do pipeline. Antes, os scripts e documentos de `backup/` (`src/base_final`, `src/experimento`, `src/exploratorio`, `desenho_experimental.md`, `protocolo_base.md`, `dicionario_base_final.md` e os READMEs do backup) foram commitados no branch `backup-historico` (commit `06f1623`, sem push).
+- **Apagados de vez** (fora do Git): `backup/data/` (bases brutas STN, Stanford, DDTI, Thy-Wise, ThyUS2Path, TNUS e planilha de Harvard; saídas do extrator e dos experimentos anteriores), `backup/models/` e `backup/legado/v4/`.
+- Artigos das bases que saíram movidos para `docs/artigos/fora_do_pipeline/`. README e `.gitignore` atualizados.
+
+### 30/10/2026: etapa 3, SHAP por região
+
+- `src/3_shap/s5_shap_regioes.py` rodado sobre o modelo ajustado, nas 10 divisões (validação e teste do ThyroidXL). Shapley exato com 3 regiões (8 versões de cada recorte); região apagada preenchida pela média de intensidade do recorte; função explicada: logito da MLP; conferência pela eficiência (soma dos três valores = logito completo menos logito vazio). Nódulo: média das suas imagens.
+- Ordem das regiões pelo valor dividido pela área: testada e informou menos. Fica o valor bruto (decisão da Isabella); a limitação do tamanho da região segue declarada.
+- Leitura da Isabella: o nível TR sozinho já explica quase toda a decisão da rede ajustada. Por isso a fidelidade passa a ser medida também nos nódulos em que a rede discorda do TR5.
+
+### 30/10 a 03/11/2026: etapa 4, conhecimento de fundo
+
+- `src/4_conhecimento/c1_relevancia_clinica.py`: razão de risco de cada achado no `thyroid_clean`, com IC de 95% por bootstrap de pacientes. Maior RR por região: calcificação no interior (1,68), contorno irregular na borda (1,51), hipoecoico no entorno (1,35). Resultado: `clin_alta(interior)`, `clin_media(borda)`, `clin_baixa(entorno)`.
+- `src/4_conhecimento/c2_mundo.py`: três condições. Só atenção (atenção da rede, anatomia e relevância clínica, os três módulos que falam de regiões); só especialista (nível TR); completo (os quatro módulos). Nódulos com os mesmos fatos viram uma constante, com peso = número de nódulos e alvo = fração que a rede chama de maligno.
+- 03/11/2026: o módulo de anatomia passa a ter um predicado por característica (`avalia_composicao(R)`, `avalia_ecogenicidade(R)`, `avalia_forma(R)`, `avalia_margem(R)`, `avalia_focos(R)`) no lugar de `avaliada_em(C, R)`. Motivo: as cláusulas do DILP-Core só têm variáveis, então `avaliada_em(C, R)` viraria "alguma característica é avaliada em R", verdade nas três regiões.
+- **Diagnóstico sem ∂ILP** (`diagnostico.csv`): em cada grupo, a classe da maioria da rede na validação, aplicada ao teste. É o máximo que uma regra sobre esses fatos alcançaria. Médias das 10 divisões, calculadas em 09/11/2026:
+
+| Condição | Grupos por divisão | Fidelidade no teste | Variação entre divisões | Nos nódulos em que a rede discorda do TR5 |
+|---|---|---|---|---|
+| Trivial | – | 0,651 | 0,58 a 0,69 | 0,301 |
+| Só atenção | 6 | 0,780 | 0,70 a 0,91 | 0,685 |
+| Só especialista | 5 | 0,858 | 0,82 a 0,89 | 0 (por construção) |
+| Completo | 23 a 28 | 0,877 | 0,86 a 0,91 | 0,253 (0,01 a 0,76) |
+
+- **Leitura**: o TR explica quase tudo, e o SHAP soma cerca de 0,02 no conjunto. Nos nódulos em que a rede discorda do TR5 (cerca de 116 por divisão no teste), só a atenção chega a 0,685, mas o mundo completo cai para 0,253: juntar os módulos perde justamente os casos em que o SHAP faz diferença. A investigar antes do piloto. O teto de 0,95 não é atingido (máximo 0,92).
+- Etapa 5, em aberto: forma de entregar os grupos com peso ao DILP-Core; 1 predicado auxiliar, medindo 2 no piloto da divisão 0 (decisão de 03/11/2026).
+
+### 09 e 10/11/2026: comparação justa da rede com modelos sobre radiômica
+
+- **Motivo**: sobre o vetor do USFM ajustado (`s4_comparacao_ajustada.py`), as caixas-brancas usam a representação aprendida pela rede (empate: 0,856 a 0,878) e não são legíveis. **Decisão da Isabella (09/11)**: comparar a rede com modelos sobre uma representação feita à mão, antes da indução (pausa a etapa 5). Mantida em 10/11, depois de discutir a alternativa de justificar o deep learning só pela literatura, que é mista (Wang et al., 2020, IEEE Access: deep learning acima da radiômica; Chen et al., 2025, Frontiers in Endocrinology: modelos radiômicos acima de uma ferramenta de deep learning).
+- **Desenho**: a única diferença entre os ramos é quem constrói a representação.
+  - Rede: USFM ajustado + MLP, previsões prontas do `s3`.
+  - Caixas-brancas: regressão logística, árvore e RIPPER sobre a radiômica.
+  - Controle: MLP sobre a radiômica (separa o efeito da representação do efeito do classificador).
+  - Referência clínica, não concorrente: nível TR do especialista como escore, corte na validação (o "TR ≥ 5" de 30/10, agora com script).
+  - Receita do `s2`/`s4`: mesmas divisões e grades; complexidade e corte escolhidos na validação; nódulo = média dos logitos (MLP e regressão) ou das probabilidades (árvore e RIPPER).
+  - Testes: rede contra cada um dos quatro, teste t corrigido (Nadeau e Bengio, 2003) com Holm; rede contra a regra do especialista e MLP radiômica contra regressão radiômica só descritivas.
+- **Extração** (`src/2_modelo/s5_radiomica.py`): PyRadiomics no mesmo recorte que a rede recebe, redimensionado para 224 × 224 bicúbico, com a máscara do MedSAM (mesma geometria do `s4_regioes.py`, vizinho mais próximo). Só a imagem original, sem filtros; classes firstorder, shape2D, glcm, glrlm, glszm, gldm e ngtdm.
+  - Redimensionar evita um atalho: no tamanho nativo, a área em pixels entraria como medida, e o tamanho do recorte se liga à classe em sentidos opostos nas duas bases. Depois do redimensionamento, a área do nódulo fica perto de 10 mil pixels nas duas.
+  - Largura de faixa 5: a documentação da PyRadiomics pede de 30 a 130 faixas; numa amostra de 300 recortes, a faixa de intensidade dentro do nódulo foi de 94 a 255 (mediana 241 no ThyroidXL e 214 no TN5000), de 19 a 51 faixas.
+  - O pacote 3.1.0 do PyPI não instala (metadados inconsistentes); instalar pelo GitHub (`pip install git+https://github.com/AIM-Harvard/pyradiomics`).
+- **Testes dos scripts**: `s5` em 40 imagens: 102 medidas (24 glcm, 18 firstorder, 16 glrlm, 16 glszm, 14 gldm, 9 shape2D, 5 ngtdm), nenhuma falha, cerca de 0,1 s por imagem (estimativa: cerca de 30 min para as 16.586); retomada conferida. `s6` com radiômica sintética nas divisões 0 e 1: rodou do início ao fim; nessas duas divisões, rede 0,874 e regra do especialista 0,873.
+- **Formulação para o texto (10/11)**: não afirmar que caixas-brancas não lidam com imagens (a literatura usa radiômica com esses modelos, e o `s4` mostra caixas-brancas no nível da rede sobre o vetor ajustado). Afirmar que elas não aprendem a representação a partir dos pixels e dependem de características extraídas antes, à mão ou por outra rede.
+- **11/11/2026, `s5` rodado**: no Windows, a PyRadiomics não compila (o CMake não encontra o compilador de C, mesmo com o Build Tools instalado; o terminal do Build Tools falhou ao se configurar). Por decisão da Isabella, o `s5` rodou na máquina virtual Linux do Claude, que enxerga a pasta `Repo`, e gravou direto em `data/processed/2_modelo/radiomica.csv`. Resultado: 16.586 imagens (ThyroidXL 11.600, TN5000 4.986) de 9.079 nódulos, 102 medidas, nenhuma falha, sem valores ausentes, infinitos, duplicatas ou medidas constantes. Área do nódulo: mediana de 10.883 pixels. Faixa de intensidade: mediana 235; 2,8% das imagens ficam abaixo de 30 faixas.
+- **Correção no `s5` (11/11)**: uma interrupção no meio da gravação deixava o CSV cortado, e a retomada seguinte lia só a parte que sobrou (aconteceu uma vez; o arquivo foi conferido íntegro antes de continuar). Agora o script grava num temporário e troca de uma vez (`os.replace`).
+- **Falta**: rodar o `s6` no Windows (não usa a PyRadiomics) e analisar.
+
+### 11 a 17/11/2026: revisão do pipeline inteiro, etapa por etapa
+
+Revisão com a Isabella, uma etapa por vez, antes de rodar tudo de novo. Scripts e tabelas anteriores guardados em `data/interim/_antes_revisao_2026-11-11/` (scripts em `src/`, saídas antigas em `saidas/`, `dilp.py` original em `third_party/`).
+
+- **Etapa 1**: scripts enxutos, fazendo só o definido. ThyroidXL: rótulo do `conclusion`, nódulo = paciente, nível TR mantido (etapa 4), **sem deduplicação** (voltam 35 cópias -- os 70 arquivos citados antes eram os dos pares de cópias, dos quais 35 tinham sido descartados; ficam do mesmo lado da divisão). TN5000: rótulo do XML, inpainting dos calipers igual, **sem grupos nem deduplicação** (14 imagens voltam; fica todo no treino). Recortes do `m2` saem em **224 × 224** (imagem bicúbica, máscara por vizinho mais próximo), em `recortes224/` e `mascaras224/`; conferido em amostra: idênticos, pixel a pixel, ao recorte antigo redimensionado. Novo `d1_divisoes.py` reproduz o `divisoes.csv` (0 diferenças em 40.930 linhas). `a1`, `a2` e `p5` saíram (estão no commit `2433a1b`). Conferido em 17/11, depois da rodada no Windows: 11.635 imagens no ThyroidXL (o total do `id2info`) e 5.000 no TN5000, 4.093 e 5.000 nódulos, nenhum sem rótulo.
+- **Etapa 2**: a etapa representa uma caixa-preta que classifica a imagem, comparada com caixas-brancas que não aprendem a representação a partir dos pixels. `s3` (rede) sem dependência do `s2` e sem gravar vetores; `s5` lê o recorte e a máscara de 224 (a `radiomica.csv` atual é reaproveitada: recortes idênticos); `s6` com regressão, árvore e RIPPER (3 testes, Holm), MLP radiômica só descritiva contra a rede, **regra do especialista retirada**. `s1`, `s2` e `s4` em `src/_fora_do_pipeline/2_modelo/`.
+- **Etapa 3**: `s4_regioes` sobre a máscara de 224, só ThyroidXL (borda de 5% do maior lado do nódulo, perto de 7 px). `s5_shap` grava os logitos médios das 8 coalizões por nódulo e duas medidas de **fidelidade do SHAP**: remoção (apagar `rel_alta` muda o logito mais que apagar `rel_baixa`) e deletion por região (ordem do SHAP contra a inversa, escore da classe decidida). Testadas num caso sintético com Shapley conhecido. Limitações a declarar: tamanho da região, referência cinza, imagem perturbada fora da distribuição.
+- **Etapa 4**: mundo com **9 predicados**, nenhum duplicado (com só variáveis nas cláusulas, `clin_*` e `avalia_*` eram o mesmo predicado que a região com outro nome): `rel_alta/media/baixa(G, R)`, `conteudo(interior)`, `contorno(borda)`, `vizinhanca(entorno)`, `suspeita_alta(G)` (TR5), `suspeita_moderada(G)` (TR4), `suspeita_baixa(G)` (TR1 a TR3). Relevância clínica e características do ACR vão para a **tabela de leitura** (`c1` → `tabela_leitura.csv`). Diagnóstico sem dILP retirado. Testado com o SHAP antigo: 6, 3 e 17,3 grupos por divisão (atenção, especialista, completo); 116,3 nódulos de teste por divisão em que a rede discorda do radiologista.
+- **Etapa 5** (`src/5_inducao/i1_inducao.py`, novo): grupos como constantes, rótulo = fração que a rede chama de maligno, peso = número de nódulos. **Alteração no DILP-Core** (`src/dilp/dilp.py`): parâmetro opcional `rotulos` (átomo → rótulo e peso) e perda ponderada; sem ele, comportamento original. Fatos montados em Python (o leitor do `run.py` só aceita letras nos nomes). Template do `run.py` com dois ajustes de memória: auxiliar sem variável extra e 3 passos de encadeamento (no `run.py`, 1 e 10) -- com os valores originais a condição completa passou de 3,8 GB antes do primeiro passo; com os ajustes, 1,6 GB. 5 sementes (42 a 46), fica a de menor perda; regra = par de cláusulas de maior peso, aplicada com pesos 0/1 a todos os grupos. Teste na divisão 0 (TensorFlow 2.21, CPU): cerca de 1 s por passo em só atenção e 3 s na completa; com 100 passos a perda ainda caía (1,29 → 0,77), então o piloto confirma se 500 passos bastam pela curva em `perdas.csv`.
+- **Etapa 6** (`src/6_avaliacao/v1_fidelidade.py`, novo): fidelidade no teste e fidelidade nos nódulos em que a rede discorda do radiologista. Piso, teto, complexidade e estabilidade ficam de fora por enquanto.
+- `c1` rodado de novo: mesmos RR; os IC do bootstrap mudaram na segunda casa em alguns achados (ex.: calcificação [1,57; 1,81] contra [1,56; 1,81]).
+
+### 17/11/2026: outras redes profundas na comparação com as caixas-brancas
+
+- **Primeiras divisões do `s6`** (divisões 0 e 1): rede 0,885 e 0,854; melhor caixa-branca (regressão) 0,805 e 0,801; MLP radiômica 0,786 e 0,818 (sem sinal claro de não linearidade na radiômica até aqui). RIPPER 0,553 no teste e 0,54 na validação, perto do acaso, a investigar quando o `s6` terminar (sobre o vetor do USFM ele chegava a 0,856).
+- **Decisão da Isabella**: testar outras redes para saber se a vantagem sobre as caixas-brancas é do deep learning em geral ou só do USFM. Escolhidas antes de ver resultado, cada uma com uma pergunta: **ResNet-50** (ImageNet, CNN de referência na literatura de tireoide; família da arquitetura) e **ViT-B/16** (ImageNet; mesma arquitetura do USFM, isola o pré-treino em ultrassom). Mesma receita do `s3`, ajuste fino do último quarto (layer4 na ResNet; últimos 4 blocos e a norma final no ViT). O modelo explicado continua sendo só o USFM.
+- **Estatística**: as duas redes entram **só descritivas** (diferença e IC 95%), contra cada caixa-branca e contra o USFM; o Holm continua só nos 3 testes do USFM. Critério de superioridade relevante, definido antes do resultado (proposta, a confirmar no texto): diferença significativa com Holm e limite inferior do IC 95% acima de zero.
+- Novo `src/2_modelo/s4_outras_redes.py`; `s6` lê as previsões dele quando as 10 divisões existem. Nomes das camadas conferidos no código-fonte do timm; `s6` testado com uma rede falsa na divisão 0. O treino das redes novas não pôde ser testado aqui (sem PyTorch na VM).
+
+### 18/11/2026: etapa 2 completa e grade das caixas-brancas ampliada
+
+- **Resultado da primeira rodada completa** (10 divisões, acurácia balanceada no teste): USFM 0,870 ± 0,016; ViT ImageNet 0,860 ± 0,018; ResNet-50 0,853 ± 0,017; regressão 0,808 ± 0,009; MLP radiômica 0,806 ± 0,015; árvore 0,732 ± 0,015; RIPPER 0,575 ± 0,029. USFM contra regressão +6,3 pontos [4,9; 7,7], contra árvore +13,8 [12,4; 15,2], contra RIPPER +29,5 [25,8; 33,2], os três significativos com Holm. ResNet-50 e ViT ImageNet também acima de todas as caixas-brancas (IC acima de zero). USFM contra ViT ImageNet +1,0 [-0,3; 2,3]: o pré-treino em ultrassom não fez diferença clara. MLP radiômica empatada com a regressão: sem ganho de não linearidade nas medidas feitas à mão. Resultados guardados em `data/interim/_antes_revisao_2026-11-11/saidas/radiomica_grade_17-11/`.
+- **Problema achado**: a regressão escolheu C = 10 nas 10 divisões e a árvore, profundidade 5 em 9 -- o maior valor da grade. **Decisão da Isabella**: ampliar as duas (C até 1000; profundidade até 8).
+- **RIPPER investigado** (divisão 0): o pacote discretiza cada medida em faixas e aprende regras para uma classe só. Descrevendo o maligno, prevê maligno em só 15% das imagens (acurácia balanceada da validação por imagem 0,555; com 3 e 5 faixas, 0,566 e 0,526); descrevendo o benigno, 0,675 a 0,700. Não é erro de uso do pacote: a classe descrita foi uma escolha nossa. **Decisão**: a validação escolhe a classe descrita e o número de faixas (3, 5 ou 10); com regras para o benigno, o escore de maligno é o complemento da probabilidade. Conferido na divisão 0: AUC 0,764 e acurácia balanceada no teste 0,724 (antes 0,553).
+- `s6` com as grades novas; a rodar de novo (só CPU).
+
+### 18/11/2026: só o USFM como rede; TN3K no treino
+
+- **Decisão da Isabella**: o USFM continua como o único modelo de deep learning; ResNet-50 e ViT ImageNet saem do repositório (`s4_outras_redes.py` e as previsões apagados; `s6` sem as comparações descritivas delas). Ficam registrados aqui os números da rodada de 17/11 (seção anterior), sem uso no pipeline.
+- **TN3K acrescentada ao treino** (`p3_tn3k.py`, novo): 3.493 imagens de 2.421 pacientes, sem ID de paciente; rótulo dos CSV dos autores (0 benigno, 1 maligno); 1.210 malignos (34,6%). Só treino, como o TN5000 (sem ID de paciente e sem nível TR); o split oficial não é usado. Bbox da máscara do nódulo (maior região) para o MedSAM. Os scripts da etapa 2 passam a tratar toda base que não é o ThyroidXL como treino. Com a TN3K, o treino fica com três fontes e a proporção de malignos entre as bases fica menos desigual (ThyroidXL 30%, TN3K 35%, TN5000 71%).
+- **Marcas da TN3K não removidas.** A TN3K tem linhas pontilhadas de medida, cruzes pequenas e números (o artigo do ThyroidXL também aponta isso). A remoção do TN5000 (`p2`) só pegou as pontas das cruzes. Um detector próprio (cruzes vazadas, busca de linha a partir das cruzes, linha contínua só como tecido) foi testado em 40 imagens sorteadas: removeu medidas em várias, mas apagou tecido claro e focos ecogênicos dentro de nódulos e deixou linhas mais apagadas. Levantamento na literatura: os artigos de classificação com TN5000 e TN3K não descrevem remoção de marcas; a literatura de atalhos recomenda remover (calipers como atalho em ultrassom fetal; em tireoide, detecção de 27% para 90% com remoção por inpainting). **Decisão da Isabella**: TN3K no treino sem remover as marcas, com o risco de atalho declarado como limitação.
+- Rede e radiômica da rodada sem a TN3K guardadas em `data/interim/_antes_revisao_2026-11-11/saidas/rede_sem_tn3k_17-11/` (USFM 0,870 ± 0,016). A rede, a radiômica das imagens novas, o `s6` e as etapas 3 a 6 precisam rodar de novo.

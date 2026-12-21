@@ -1,24 +1,22 @@
-# Etapa 6 do protocolo v7, partes 6.1 e 6.2: mascara do nodulo pelo MedSAM em todas as
-# bases e bbox nova calculada a partir dela.
+# Etapa 1 (pre-processamento): mascara do nodulo pelo MedSAM nas duas bases e bbox nova
+# calculada a partir dela.
 #
-# Por que o MedSAM em todas as bases: cada base tem mascara e bbox feitas de um jeito, e no
-# ThyroidXL o estilo da anotacao carrega o diagnostico (solidez da mascara anotada com AUC
-# 0,98; fracao da bbox ocupada pela mascara com AUC 0,22). Com o mesmo processo em todas,
-# o enquadramento do recorte (script m2) deixa de depender de quem anotou. A bbox anotada
-# so serve de entrada para o MedSAM; as mascaras anotadas so servem para o Dice.
+# Por que o MedSAM nas duas bases: cada base tem bbox feita de um jeito, e no ThyroidXL o estilo
+# da anotacao carrega o diagnostico (solidez da mascara anotada com AUC 0,98). Com o mesmo
+# processo nas duas, o enquadramento do recorte (m2) deixa de depender de quem anotou. A bbox
+# anotada so serve de entrada para o MedSAM.
 #
-# Inferencia como no MedSAM_Inference.py oficial (imagem em 3 canais, 1024x1024, [0, 1];
-# bbox na mesma escala; sigmoide, limiar 0,5), aplicada a uma regiao de contexto em volta
-# da bbox anotada (MARGEM_CONTEXTO de cada lado) para o nodulo nao ficar pequeno demais
-# nas imagens grandes. Depois: so o que esta dentro da bbox (folga de 5%), maior regiao,
-# buracos preenchidos. Mascara vazia: fica a bbox anotada, marcada em bbox_origem.
+# Inferencia como no MedSAM_Inference.py oficial (imagem em 3 canais, 1024x1024, [0, 1]; bbox na
+# mesma escala; sigmoide, limiar 0,5), aplicada a uma regiao de contexto em volta da bbox
+# anotada (MARGEM_CONTEXTO de cada lado) para o nodulo nao ficar pequeno demais nas imagens
+# grandes. Depois: so o que esta dentro da bbox (folga de 5%), maior regiao, buracos preenchidos.
 #
-# Rodar no Windows com GPU (pip install segment-anything; checkpoint em
-# models/medsam/medsam_vit_b.pth). Retoma de onde parou (mascara ja gravada nao e refeita).
+# GPU recomendada (pip install segment-anything; checkpoint em models/medsam/medsam_vit_b.pth).
+# Retoma de onde parou: mascara ja gravada nao e refeita.
 #
-# Entrada: data/interim/3_divisao/imagens.csv. Saidas em data/interim/4_preparacao/:
-# mascaras/<fonte>/<id_imagem>.png (mascara no tamanho da imagem original), mascaras.csv
-# (tabela de entrada com a bbox nova) e dice.csv.
+# Entrada: data/interim/2_preprocessamento/imagens.csv (p6). Saidas em data/interim/4_preparacao/:
+# mascaras/<fonte>/<id_imagem>.png (mascara no tamanho da imagem original) e mascaras.csv
+# (tabela de entrada com a bbox nova).
 
 import os
 import numpy as np
@@ -29,10 +27,9 @@ from PIL import Image
 from scipy import ndimage
 from segment_anything import sam_model_registry
 
-ENTRADA = "data/interim/3_divisao/imagens.csv"
+ENTRADA = "data/interim/2_preprocessamento/imagens.csv"
 PASTA = "data/interim/4_preparacao/mascaras"
 SAIDA = "data/interim/4_preparacao/mascaras.csv"
-SAIDA_DICE = "data/interim/4_preparacao/dice.csv"
 CHECKPOINT = "models/medsam/medsam_vit_b.pth"
 MARGEM_CONTEXTO = 0.5
 
@@ -85,43 +82,19 @@ for _, row in imagens.iterrows():
 
     linha = row.to_dict()
     linha["mascara_medsam"] = caminho_mascara
-    linha["area_medsam_px"] = int(mascara.sum())
     ys, xs = np.nonzero(mascara)
     if len(ys) > 0:
-        # bbox nova pela mascara do MedSAM (6.2) e razao altura/largura (regra da forma, etapa 7)
+        # bbox nova pela mascara do MedSAM -- e ela que centra o recorte do m2
         linha.update({"bbox_origem": "medsam", "bx0": xs.min(), "by0": ys.min(), "bx1": xs.max() + 1, "by1": ys.max() + 1})
-        linha["razao_altura_largura"] = (ys.max() - ys.min() + 1) / (xs.max() - xs.min() + 1)
     else:
-        linha.update({"bbox_origem": "anotada", "bx0": row["xmin"], "by0": row["ymin"], "bx1": row["xmax"], "by1": row["ymax"], "razao_altura_largura": np.nan})
-    linha["dice"] = np.nan
-    if isinstance(row["mascara_referencia"], str) and row["mascara_referencia"] != "":
-        referencia = np.array(Image.open(row["mascara_referencia"]).convert("L")) > 127
-        if referencia.shape == mascara.shape:
-            linha["dice"] = 2 * (mascara & referencia).sum() / max(1, mascara.sum() + referencia.sum())
+        # mascara vazia: fica a bbox anotada (valor neutro em vez de descartar a imagem)
+        linha.update({"bbox_origem": "anotada", "bx0": row["xmin"], "by0": row["ymin"], "bx1": row["xmax"], "by1": row["ymax"]})
     linhas.append(linha)
     if len(linhas) % 1000 == 0:
         print(len(linhas), "de", len(imagens), "mascaras")
 
 resultado = pd.DataFrame(linhas)
 resultado.to_csv(SAIDA, index=False)
-
-# Dice por base e, no ThyroidXL, por classe -- se o MedSAM errar mais nos malignos, isso
-# tambem vira vies
-resultado["grupo_dice"] = resultado["fonte"]
-xl = resultado["fonte"] == "thyroidxl"
-resultado.loc[xl, "grupo_dice"] = "thyroidxl_" + resultado.loc[xl, "mal"].map({0: "benigno", 1: "maligno"})
-dice = resultado[resultado["dice"].notna()].groupby("grupo_dice")["dice"].agg(["size", "mean", "median", lambda s: int((s < 0.7).sum())])
-dice.columns = ["n", "dice_medio", "dice_mediano", "abaixo_de_0_7"]
-dice.to_csv(SAIDA_DICE)
 print("Mascaras do MedSAM para", len(resultado), "imagens.")
-print("Mascaras vazias (ficou a bbox anotada):", int((resultado["bbox_origem"] == "anotada").sum()), resultado.loc[resultado["bbox_origem"] == "anotada", "fonte"].value_counts().to_dict())
-# bbox do MedSAM em relacao a anotada: valores muito baixos indicam mascara que pegou so
-# parte do nodulo (o recorte do m2 ficaria pequeno demais) -- conferir antes de seguir
-resultado["fracao_bbox"] = (resultado["bx1"] - resultado["bx0"]) * (resultado["by1"] - resultado["by0"]) / ((resultado["xmax"] - resultado["xmin"]) * (resultado["ymax"] - resultado["ymin"]))
-print("Area da bbox do MedSAM / area da bbox anotada, por base:")
-print(resultado.groupby("fonte")["fracao_bbox"].describe(percentiles=[0.01, 0.1, 0.5]).round(2))
-print("Imagens com fracao abaixo de 0,25:", int((resultado["fracao_bbox"] < 0.25).sum()), resultado.loc[resultado["fracao_bbox"] < 0.25, "fonte"].value_counts().to_dict())
-print("Dice contra a referencia:")
-print(dice.round(3))
+print("Mascaras vazias (ficou a bbox anotada):", int((resultado["bbox_origem"] == "anotada").sum()))
 print("Salvo em:", SAIDA)
-print("Salvo em:", SAIDA_DICE)
